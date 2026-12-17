@@ -26,11 +26,14 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\Traits\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-class AlertTransportGroup extends Model
+class AlertTransportGroup extends BaseModel
 {
+    use Filterable;
+
     protected $table = 'alert_transport_groups';
     protected $primaryKey = 'transport_group_id';
     public $timestamps = false;
@@ -38,6 +41,35 @@ class AlertTransportGroup extends Model
     protected $fillable = [
         'transport_group_name',
     ];
+
+    protected static function booted(): void
+    {
+        static::deleting(function (AlertTransportGroup $group): void {
+            $group->transports()->detach();
+            AlertOperationTransportMap::where('transport_or_group_id', $group->transport_group_id)
+                ->where('target_type', 'group')
+                ->delete();
+        });
+    }
+
+    /**
+     * The v1 API search filter: name.
+     */
+    public function filterSearch(Builder $query, mixed $value, array $config): void
+    {
+        $this->applyFilterSearch(['transport_group_name'], $query, $value, $config);
+    }
+
+    /**
+     * Groups are not tied to devices, the transport view permission sees every group, see applyAccessRule().
+     *
+     * @param  Builder<AlertTransportGroup>  $query
+     * @return Builder<AlertTransportGroup>
+     */
+    protected function scopeHasAccess(Builder $query, User $user): Builder
+    {
+        return $this->applyAccessRule($query, $user, fn (Builder $query): Builder => $query);
+    }
 
     /**
      * @return BelongsToMany<AlertTransport, $this>

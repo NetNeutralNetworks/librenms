@@ -30,6 +30,8 @@ tags:
     description: Device locations and their coordinates.
   - name: Address Tables
     description: MAC addresses learned by devices, from their forwarding (FDB) and ARP tables.
+  - name: Alerting
+    description: Alert rules, the templates that format their notifications, and the operations and transports that deliver them.
   - name: Routing
     description: Routing protocol neighbors and adjacencies.
 paths:
@@ -291,17 +293,17 @@ paths:
       tags: [Locations]
       operationId: listLocations
       summary: List locations
-      description: |
+      description: &locationCollectionDescription |
         Returns the locations visible to the token's user: every location with the view all
         permission, otherwise locations with a device the user can view and locations without
         devices. Supported filter fields are `id`, `search`, `name`, and `hasFixedCoordinates`.
-      parameters:
+      parameters: &locationCollectionParameters
         - $ref: '#/components/parameters/LocationFields'
         - $ref: '#/components/parameters/LocationSort'
         - $ref: '#/components/parameters/SearchContains'
         - $ref: '#/components/parameters/PageNumber'
         - $ref: '#/components/parameters/PageSize'
-      responses:
+      responses: &locationCollectionResponses
         '200':
           description: A page of locations.
           content:
@@ -621,6 +623,717 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '406': { $ref: '#/components/responses/NotAcceptable' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-rules:
+    get:
+      tags: [Alerting]
+      operationId: listAlertRules
+      summary: List alert rules
+      description: &alertRuleCollectionDescription |
+        Returns the alert rules visible to the token's user: every rule with the view all
+        permission, otherwise rules mapped to a device the user can view, directly or through
+        a device group or location. Rules without a mapping apply to every device, so they
+        are only visible to users who can view every device. Supported filter fields are
+        `id`, `search`, `name`, `severity`, `isEnabled`, `isMappingInverted`, and `alertOperation`.
+      parameters: &alertRuleCollectionParameters
+        - $ref: '#/components/parameters/AlertRuleFields'
+        - $ref: '#/components/parameters/IncludeAlertRuleRelated'
+        - $ref: '#/components/parameters/AlertRuleSort'
+        - $ref: '#/components/parameters/SearchContains'
+        - $ref: '#/components/parameters/FilterAlertRuleSeverity'
+        - $ref: '#/components/parameters/FilterAlertRuleIsEnabled'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses: &alertRuleCollectionResponses
+        '200':
+          description: A page of alert rules.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertRuleCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Alerting]
+      operationId: createAlertRule
+      summary: Create an alert rule
+      description: |
+        The query is generated from `builder`. To write the query by hand, set
+        `isQueryOverridden` and send `query`, the builder is then optional.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertRuleCreate' }
+      responses:
+        '201':
+          description: The created alert rule.
+          headers:
+            Location:
+              description: URL of the created alert rule.
+              schema: { type: string, format: uri }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertRuleDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-rules/{alertRule}:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertRule
+      summary: Show an alert rule
+      parameters:
+        - $ref: '#/components/parameters/AlertRuleFields'
+        - $ref: '#/components/parameters/IncludeAlertRuleRelated'
+      responses:
+        '200':
+          description: A single alert rule.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertRuleDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Alerting]
+      operationId: updateAlertRule
+      summary: Update an alert rule
+      description: |
+        Only the attributes and relationships that are sent change, a to-many relationship
+        is replaced as a whole.
+        Changing `builder` generates the query again. Disabling a rule clears its alerts.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertRuleUpdate' }
+      responses:
+        '200':
+          description: The updated alert rule.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertRuleDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Alerting]
+      operationId: deleteAlertRule
+      summary: Delete an alert rule
+      description: |
+        Also deletes the rule's alerts and alert history.
+      responses:
+        '204':
+          description: Deleted, the response has no body.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-rules/{alertRule}/devices:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertRuleDevices
+      summary: List the devices an alert rule is mapped to
+      description: *deviceCollectionDescription
+      parameters: *deviceCollectionParameters
+      responses: *deviceCollectionResponses
+  /alert-rules/{alertRule}/groups:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertRuleDeviceGroups
+      summary: List the device groups an alert rule is mapped to
+      description: *deviceGroupCollectionDescription
+      parameters: *deviceGroupCollectionParameters
+      responses: *deviceGroupCollectionResponses
+  /alert-rules/{alertRule}/locations:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertRuleLocations
+      summary: List the locations an alert rule is mapped to
+      description: *locationCollectionDescription
+      parameters: *locationCollectionParameters
+      responses: *locationCollectionResponses
+  /alert-rules/{alertRule}/alert-template:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertRuleAlertTemplate
+      summary: Show an alert rule's template
+      parameters:
+        - $ref: '#/components/parameters/AlertTemplateFields'
+      responses:
+        '200':
+          description: The template, or null data when the rule uses the default template.
+          content:
+            application/vnd.api+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AlertTemplateDocument'
+                  - $ref: '#/components/schemas/EmptyDocument'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-rules/{alertRule}/alert-operation:
+    parameters:
+      - $ref: '#/components/parameters/AlertRuleId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertRuleAlertOperation
+      summary: Show an alert rule's operation
+      parameters:
+        - $ref: '#/components/parameters/AlertOperationFields'
+      responses:
+        '200':
+          description: The operation, or null data when the rule has none.
+          content:
+            application/vnd.api+json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/AlertOperationDocument'
+                  - $ref: '#/components/schemas/EmptyDocument'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-templates:
+    get:
+      tags: [Alerting]
+      operationId: listAlertTemplates
+      summary: List alert templates
+      description: |
+        Returns every alert template, the token's user needs the alert template view
+        permission. Supported filter fields are `id`, `search`, and `name`.
+      parameters:
+        - $ref: '#/components/parameters/AlertTemplateFields'
+        - $ref: '#/components/parameters/AlertTemplateSort'
+        - $ref: '#/components/parameters/SearchContains'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of alert templates.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTemplateCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Alerting]
+      operationId: createAlertTemplate
+      summary: Create an alert template
+      description: |
+        The template and titles are Blade templates, they are rendered with test data
+        to find syntax errors. A rule only uses one template, so the rules sent are
+        taken from their current template.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTemplateCreate' }
+      responses:
+        '201':
+          description: The created alert template.
+          headers:
+            Location:
+              description: URL of the created alert template.
+              schema: { type: string, format: uri }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTemplateDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-templates/{alertTemplate}:
+    parameters:
+      - $ref: '#/components/parameters/AlertTemplateId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertTemplate
+      summary: Show an alert template
+      parameters:
+        - $ref: '#/components/parameters/AlertTemplateFields'
+      responses:
+        '200':
+          description: A single alert template.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTemplateDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Alerting]
+      operationId: updateAlertTemplate
+      summary: Update an alert template
+      description: |
+        Only the attributes and relationships that are sent change, a to-many relationship
+        is replaced as a whole.
+        The default template cannot be renamed.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTemplateUpdate' }
+      responses:
+        '200':
+          description: The updated alert template.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTemplateDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Alerting]
+      operationId: deleteAlertTemplate
+      summary: Delete an alert template
+      description: |
+        Rules that use the template fall back to the default template, which cannot be deleted.
+      responses:
+        '204':
+          description: Deleted, the response has no body.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/DeleteConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-templates/{alertTemplate}/alert-rules:
+    parameters:
+      - $ref: '#/components/parameters/AlertTemplateId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertTemplateAlertRules
+      summary: List the alert rules using an alert template
+      description: *alertRuleCollectionDescription
+      parameters: *alertRuleCollectionParameters
+      responses: *alertRuleCollectionResponses
+  /alert-transports:
+    get:
+      tags: [Alerting]
+      operationId: listAlertTransports
+      summary: List alert transports
+      description: &alertTransportCollectionDescription |
+        Returns every alert transport, the token's user needs the alert transport view
+        permission. Passwords and OAuth tokens are never returned. Supported filter fields
+        are `id`, `search`, `name`, `transportType`, and `isDefault`.
+      parameters: &alertTransportCollectionParameters
+        - $ref: '#/components/parameters/AlertTransportFields'
+        - $ref: '#/components/parameters/AlertTransportSort'
+        - $ref: '#/components/parameters/SearchContains'
+        - $ref: '#/components/parameters/FilterAlertTransportType'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses: &alertTransportCollectionResponses
+        '200':
+          description: A page of alert transports.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Alerting]
+      operationId: createAlertTransport
+      summary: Create an alert transport
+      description: |
+        `configuration` takes the settings of the transport type, including its passwords.
+        The settings are checked against the rules of the transport type.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTransportCreate' }
+      responses:
+        '201':
+          description: The created alert transport.
+          headers:
+            Location:
+              description: URL of the created alert transport.
+              schema: { type: string, format: uri }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-transports/{alertTransport}:
+    parameters:
+      - $ref: '#/components/parameters/AlertTransportId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertTransport
+      summary: Show an alert transport
+      parameters:
+        - $ref: '#/components/parameters/AlertTransportFields'
+      responses:
+        '200':
+          description: A single alert transport.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Alerting]
+      operationId: updateAlertTransport
+      summary: Update an alert transport
+      description: |
+        Only the attributes and relationships that are sent change, a to-many relationship
+        is replaced as a whole.
+        Settings that are not sent keep their value, so passwords do not have to be sent
+        again. Changing `transportType` starts from empty settings.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTransportUpdate' }
+      responses:
+        '200':
+          description: The updated alert transport.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Alerting]
+      operationId: deleteAlertTransport
+      summary: Delete an alert transport
+      description: |
+        The transport is removed from the alert operations and transport groups that use it, also
+        when it is the only transport of a segment or group.
+      responses:
+        '204':
+          description: Deleted, the response has no body.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-transport-groups:
+    get:
+      tags: [Alerting]
+      operationId: listAlertTransportGroups
+      summary: List alert transport groups
+      description: |
+        Returns every alert transport group, the token's user needs the alert transport view
+        permission. Supported filter fields are `id`, `search`, and `name`.
+      parameters:
+        - $ref: '#/components/parameters/AlertTransportGroupFields'
+        - $ref: '#/components/parameters/AlertTransportGroupSort'
+        - $ref: '#/components/parameters/SearchContains'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of alert transport groups.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportGroupCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Alerting]
+      operationId: createAlertTransportGroup
+      summary: Create an alert transport group
+      description: |
+        A group needs at least one transport.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTransportGroupCreate' }
+      responses:
+        '201':
+          description: The created alert transport group.
+          headers:
+            Location:
+              description: URL of the created alert transport group.
+              schema: { type: string, format: uri }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportGroupDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-transport-groups/{alertTransportGroup}:
+    parameters:
+      - $ref: '#/components/parameters/AlertTransportGroupId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertTransportGroup
+      summary: Show an alert transport group
+      parameters:
+        - $ref: '#/components/parameters/AlertTransportGroupFields'
+      responses:
+        '200':
+          description: A single alert transport group.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportGroupDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Alerting]
+      operationId: updateAlertTransportGroup
+      summary: Update an alert transport group
+      description: |
+        Only the attributes and relationships that are sent change, a to-many relationship
+        is replaced as a whole.
+        A group keeps at least one transport.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertTransportGroupUpdate' }
+      responses:
+        '200':
+          description: The updated alert transport group.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertTransportGroupDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Alerting]
+      operationId: deleteAlertTransportGroup
+      summary: Delete an alert transport group
+      description: |
+        The group is removed from the alert operations that notify it, its transports are kept.
+      responses:
+        '204':
+          description: Deleted, the response has no body.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-transport-groups/{alertTransportGroup}/transports:
+    parameters:
+      - $ref: '#/components/parameters/AlertTransportGroupId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertTransportGroupTransports
+      summary: List the alert transports of an alert transport group
+      description: *alertTransportCollectionDescription
+      parameters: *alertTransportCollectionParameters
+      responses: *alertTransportCollectionResponses
+  /alert-operations:
+    get:
+      tags: [Alerting]
+      operationId: listAlertOperations
+      summary: List alert operations
+      description: |
+        Returns every alert operation, the token's user needs the alert rule view
+        permission. Supported filter fields are `id`, `search`, `name`, and `isMuted`.
+      parameters:
+        - $ref: '#/components/parameters/AlertOperationFields'
+        - $ref: '#/components/parameters/AlertOperationSort'
+        - $ref: '#/components/parameters/SearchContains'
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of alert operations.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertOperationCollection' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    post:
+      tags: [Alerting]
+      operationId: createAlertOperation
+      summary: Create an alert operation
+      description: |
+        An operation needs at least one segment, and each segment at least one transport
+        or transport group.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertOperationCreate' }
+      responses:
+        '201':
+          description: The created alert operation.
+          headers:
+            Location:
+              description: URL of the created alert operation.
+              schema: { type: string, format: uri }
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertOperationDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-operations/{alertOperation}:
+    parameters:
+      - $ref: '#/components/parameters/AlertOperationId'
+    get:
+      tags: [Alerting]
+      operationId: getAlertOperation
+      summary: Show an alert operation
+      parameters:
+        - $ref: '#/components/parameters/AlertOperationFields'
+      responses:
+        '200':
+          description: A single alert operation.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertOperationDocument' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    patch:
+      tags: [Alerting]
+      operationId: updateAlertOperation
+      summary: Update an alert operation
+      description: |
+        Only the attributes and relationships that are sent change, a to-many relationship
+        is replaced as a whole.
+        Sending `segments` replaces every segment.
+      requestBody:
+        required: true
+        content:
+          application/vnd.api+json:
+            schema: { $ref: '#/components/schemas/AlertOperationUpdate' }
+      responses:
+        '200':
+          description: The updated alert operation.
+          content:
+            application/vnd.api+json:
+              schema: { $ref: '#/components/schemas/AlertOperationDocument' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFoundOnWrite' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+        '422': { $ref: '#/components/responses/UnprocessableContent' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Alerting]
+      operationId: deleteAlertOperation
+      summary: Delete an alert operation
+      description: |
+        An operation that is used by alert rules cannot be deleted.
+      responses:
+        '204':
+          description: Deleted, the response has no body.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+        '409': { $ref: '#/components/responses/DeleteConflict' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /alert-operations/{alertOperation}/alert-rules:
+    parameters:
+      - $ref: '#/components/parameters/AlertOperationId'
+    get:
+      tags: [Alerting]
+      operationId: listAlertOperationAlertRules
+      summary: List the alert rules using an alert operation
+      description: *alertRuleCollectionDescription
+      parameters: *alertRuleCollectionParameters
+      responses: *alertRuleCollectionResponses
   /routing/isis-adjacencies:
     get:
       tags: [Routing]
@@ -968,6 +1681,147 @@ components:
       schema: { type: string }
       examples:
         default: { value: 'device,port', x-disabled: true }
+    AlertRuleId:
+      name: alertRule
+      in: path
+      required: true
+      description: Numeric alert rule ID.
+      schema: { type: integer, minimum: 1 }
+    AlertTemplateId:
+      name: alertTemplate
+      in: path
+      required: true
+      description: Numeric alert template ID.
+      schema: { type: integer, minimum: 1 }
+    AlertTransportId:
+      name: alertTransport
+      in: path
+      required: true
+      description: Numeric alert transport ID.
+      schema: { type: integer, minimum: 1 }
+    AlertTransportGroupId:
+      name: alertTransportGroup
+      in: path
+      required: true
+      description: Numeric alert transport group ID.
+      schema: { type: integer, minimum: 1 }
+    AlertOperationId:
+      name: alertOperation
+      in: path
+      required: true
+      description: Numeric alert operation ID.
+      schema: { type: integer, minimum: 1 }
+    AlertRuleFields:
+      name: fields[alert-rules]
+      in: query
+      description: Comma-separated names of alert rule attributes and relationships to return.
+      schema: { type: string }
+      examples:
+        default: { value: 'name,severity,isEnabled', x-disabled: true }
+    AlertTemplateFields:
+      name: fields[alert-templates]
+      in: query
+      description: Comma-separated names of alert template attributes and relationships to return.
+      schema: { type: string }
+      examples:
+        default: { value: 'name,title', x-disabled: true }
+    AlertTransportFields:
+      name: fields[alert-transports]
+      in: query
+      description: Comma-separated names of alert transport attributes to return.
+      schema: { type: string }
+      examples:
+        default: { value: 'name,transportType', x-disabled: true }
+    AlertTransportGroupFields:
+      name: fields[alert-transport-groups]
+      in: query
+      description: Comma-separated names of alert transport group attributes and relationships to return.
+      schema: { type: string }
+      examples:
+        default: { value: 'name,transports', x-disabled: true }
+    AlertOperationFields:
+      name: fields[alert-operations]
+      in: query
+      description: Comma-separated names of alert operation attributes and relationships to return.
+      schema: { type: string }
+      examples:
+        default: { value: 'name,segments', x-disabled: true }
+    AlertRuleSort:
+      name: sort
+      in: query
+      description: |
+        Comma-separated sort fields, with a leading minus for descending order.
+        Supported fields are `name` and `severity`. Severity sorts from `ok` to `critical`.
+        The alert rule ID breaks ties.
+      schema: { type: string }
+      examples:
+        default: { value: '-severity,name', x-disabled: true }
+    AlertTemplateSort:
+      name: sort
+      in: query
+      description: |
+        Comma-separated sort fields, with a leading minus for descending order.
+        The supported field is `name`. The alert template ID breaks ties.
+      schema: { type: string }
+      examples:
+        default: { value: 'name', x-disabled: true }
+    AlertTransportSort:
+      name: sort
+      in: query
+      description: |
+        Comma-separated sort fields, with a leading minus for descending order.
+        Supported fields are `name` and `transportType`. The alert transport ID breaks ties.
+      schema: { type: string }
+      examples:
+        default: { value: 'transportType,name', x-disabled: true }
+    AlertTransportGroupSort:
+      name: sort
+      in: query
+      description: |
+        Comma-separated sort fields, with a leading minus for descending order.
+        The supported field is `name`. The alert transport group ID breaks ties.
+      schema: { type: string }
+      examples:
+        default: { value: 'name', x-disabled: true }
+    AlertOperationSort:
+      name: sort
+      in: query
+      description: |
+        Comma-separated sort fields, with a leading minus for descending order.
+        The supported field is `name`. The alert operation ID breaks ties.
+      schema: { type: string }
+      examples:
+        default: { value: 'name', x-disabled: true }
+    IncludeAlertRuleRelated:
+      name: include
+      in: query
+      description: |
+        Comma-separated relationships to add to the top-level included list, when the
+        token's user can view them: `alertTemplate` and `alertOperation`.
+      schema: { type: string }
+      examples:
+        default: { value: 'alertTemplate,alertOperation', x-disabled: true }
+    FilterAlertRuleSeverity:
+      name: filter[severity]
+      in: query
+      description: Match a severity exactly.
+      schema: { type: string, enum: [ok, warning, critical] }
+      examples:
+        default: { value: critical, x-disabled: true }
+    FilterAlertRuleIsEnabled:
+      name: filter[isEnabled]
+      in: query
+      description: Match enabled or disabled rules.
+      schema: { type: boolean }
+      examples:
+        default: { value: true, x-disabled: true }
+    FilterAlertTransportType:
+      name: filter[transportType]
+      in: query
+      description: Match a transport type exactly.
+      schema: { type: string, maxLength: 255 }
+      examples:
+        default: { value: mail, x-disabled: true }
   responses:
     BadRequest:
       description: An unsupported or invalid query parameter. See `errors[].source.parameter`.
@@ -998,6 +1852,32 @@ components:
     Unavailable:
       description: A required service is unavailable.
       content: *errorContent
+    NotFoundOnWrite:
+      description: |
+        The resource could not be found, API v1 is disabled, or a related resource in the
+        request does not exist. See `errors[].source.pointer` for the relationship.
+      content: *errorContent
+    Conflict:
+      description: The resource type or id in the request does not match the endpoint.
+      content: *errorContent
+    DeleteConflict:
+      description: The resource is in use or required, so it cannot be deleted.
+      content: *errorContent
+    UnsupportedMediaType:
+      description: The request body does not use the `application/vnd.api+json` media type.
+      content: *errorContent
+    UnprocessableContent:
+      description: An invalid attribute or relationship. See `errors[].source.pointer`.
+      content:
+        application/vnd.api+json:
+          schema: { $ref: '#/components/schemas/ErrorDocument' }
+          example:
+            jsonapi: { version: '1.1' }
+            errors:
+              - status: '422'
+                title: Unprocessable Content
+                detail: The name field is required.
+                source: { pointer: /data/attributes/name }
   schemas:
     JsonApiVersion:
       type: object
@@ -1514,6 +2394,452 @@ components:
                     devices: { type: integer, minimum: 0 }
                     ports: { type: integer, minimum: 0 }
                     sensors: { type: integer, minimum: 0 }
+    ResourceIdentifier:
+      type: object
+      required: [type, id]
+      properties:
+        type: { type: string }
+        id: { $ref: '#/components/schemas/ResourceId' }
+    ToOneLinkage:
+      description: Sets a to-one relationship, null data empties it.
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          oneOf:
+            - $ref: '#/components/schemas/ResourceIdentifier'
+            - type: 'null'
+    ToManyLinkage:
+      description: Replaces a to-many relationship.
+      type: object
+      required: [data]
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/ResourceIdentifier' }
+    AlertRuleDocument:
+      allOf:
+        - $ref: '#/components/schemas/SingleDocument'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AlertRule' }
+    AlertRuleCollection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionDocument'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AlertRule' }
+    AlertRule:
+      type: object
+      required: [type, id, links]
+      properties:
+        type: { type: string, const: alert-rules }
+        id: { $ref: '#/components/schemas/ResourceId' }
+        links: { $ref: '#/components/schemas/SelfLinks' }
+        attributes:
+          description: Attributes can be omitted through sparse fieldsets.
+          allOf:
+            - $ref: '#/components/schemas/AlertRuleAttributes'
+        relationships:
+          type: object
+          properties:
+            devices:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+            groups:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+            locations:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+            alertTemplate:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+                data:
+                  description: Only present when the relationship is included.
+                  oneOf:
+                    - $ref: '#/components/schemas/ResourceIdentifier'
+                    - type: 'null'
+            alertOperation:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+                data:
+                  description: Only present when the relationship is included.
+                  oneOf:
+                    - $ref: '#/components/schemas/ResourceIdentifier'
+                    - type: 'null'
+    AlertRuleAttributes:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255, description: Unique name of the rule. }
+        severity: { type: string, enum: [ok, warning, critical] }
+        isEnabled: { type: boolean }
+        notes: { type: [string, 'null'] }
+        procedureUrl: { type: [string, 'null'], maxLength: 80, description: Link to the procedure to follow when the rule alerts. }
+        builder:
+          type: [object, array]
+          description: The rule's conditions as entered in the rule builder. Empty for rules written as a query.
+        query: { type: string, description: 'The SQL query that is run for each device to find matches. Generated from the builder, unless `isQueryOverridden`.' }
+        isQueryOverridden: { type: boolean, description: Whether the query is written by hand instead of generated from the builder. }
+        isInverted: { type: boolean, description: Whether the rule alerts when the query does not match. }
+        isMuted: { type: boolean, description: Whether alerts are raised without sending notifications. }
+        isRecoveryNotificationEnabled: { type: boolean }
+        isAcknowledgementNotificationEnabled: { type: boolean }
+        isMappingInverted: { type: boolean, description: 'Whether the rule applies to every device except the mapped devices, groups and locations.' }
+        isNotifiedPerEntity: { type: boolean, description: 'Whether each matching entity, such as a port, gets its own notification.' }
+        maximumEntities: { type: [integer, 'null'], minimum: 1, description: Most entities to notify for separately. }
+    AlertRuleCreate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, attributes]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-rules }
+            attributes:
+              allOf:
+                - $ref: '#/components/schemas/AlertRuleAttributes'
+                - required: [name, severity]
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                devices: { $ref: '#/components/schemas/ToManyLinkage' }
+                groups: { $ref: '#/components/schemas/ToManyLinkage' }
+                locations: { $ref: '#/components/schemas/ToManyLinkage' }
+                alertTemplate: { $ref: '#/components/schemas/ToOneLinkage' }
+                alertOperation: { $ref: '#/components/schemas/ToOneLinkage' }
+    AlertRuleUpdate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-rules }
+            id: { $ref: '#/components/schemas/ResourceId' }
+            attributes: { $ref: '#/components/schemas/AlertRuleAttributes' }
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                devices: { $ref: '#/components/schemas/ToManyLinkage' }
+                groups: { $ref: '#/components/schemas/ToManyLinkage' }
+                locations: { $ref: '#/components/schemas/ToManyLinkage' }
+                alertTemplate: { $ref: '#/components/schemas/ToOneLinkage' }
+                alertOperation: { $ref: '#/components/schemas/ToOneLinkage' }
+    AlertTemplateDocument:
+      allOf:
+        - $ref: '#/components/schemas/SingleDocument'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AlertTemplate' }
+    AlertTemplateCollection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionDocument'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AlertTemplate' }
+    AlertTemplate:
+      type: object
+      required: [type, id, links]
+      properties:
+        type: { type: string, const: alert-templates }
+        id: { $ref: '#/components/schemas/ResourceId' }
+        links: { $ref: '#/components/schemas/SelfLinks' }
+        attributes:
+          description: Attributes can be omitted through sparse fieldsets.
+          allOf:
+            - $ref: '#/components/schemas/AlertTemplateAttributes'
+        relationships:
+          type: object
+          properties:
+            alertRules:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+    AlertTemplateAttributes:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        template: { type: string, description: Blade template of the notification body. }
+        title: { type: [string, 'null'], maxLength: 255, description: Blade template of the title of an alert notification. }
+        recoveryTitle: { type: [string, 'null'], maxLength: 255, description: Blade template of the title of a recovery notification. }
+    AlertTemplateCreate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, attributes]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-templates }
+            attributes:
+              allOf:
+                - $ref: '#/components/schemas/AlertTemplateAttributes'
+                - required: [name, template]
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                alertRules: { $ref: '#/components/schemas/ToManyLinkage' }
+    AlertTemplateUpdate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-templates }
+            id: { $ref: '#/components/schemas/ResourceId' }
+            attributes: { $ref: '#/components/schemas/AlertTemplateAttributes' }
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                alertRules: { $ref: '#/components/schemas/ToManyLinkage' }
+    AlertTransportDocument:
+      allOf:
+        - $ref: '#/components/schemas/SingleDocument'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AlertTransport' }
+    AlertTransportCollection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionDocument'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AlertTransport' }
+    AlertTransport:
+      type: object
+      required: [type, id, links]
+      properties:
+        type: { type: string, const: alert-transports }
+        id: { $ref: '#/components/schemas/ResourceId' }
+        links: { $ref: '#/components/schemas/SelfLinks' }
+        attributes:
+          description: Attributes can be omitted through sparse fieldsets.
+          allOf:
+            - $ref: '#/components/schemas/AlertTransportAttributes'
+    AlertTransportAttributes:
+      type: object
+      properties:
+        name: { type: string, maxLength: 30 }
+        transportType: { type: string, description: 'How notifications are delivered, such as `mail` or `slack`.' }
+        isDefault: { type: boolean, description: Whether the transport is used by rules without an operation. }
+        configuration:
+          type: object
+          description: |
+            The settings of the transport type, by setting name. Passwords and OAuth
+            tokens are accepted but never returned.
+          additionalProperties: true
+    AlertTransportCreate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, attributes]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-transports }
+            attributes:
+              allOf:
+                - $ref: '#/components/schemas/AlertTransportAttributes'
+                - required: [name, transportType]
+    AlertTransportUpdate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-transports }
+            id: { $ref: '#/components/schemas/ResourceId' }
+            attributes: { $ref: '#/components/schemas/AlertTransportAttributes' }
+    AlertTransportGroupDocument:
+      allOf:
+        - $ref: '#/components/schemas/SingleDocument'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AlertTransportGroup' }
+    AlertTransportGroupCollection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionDocument'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AlertTransportGroup' }
+    AlertTransportGroup:
+      type: object
+      required: [type, id, links]
+      properties:
+        type: { type: string, const: alert-transport-groups }
+        id: { $ref: '#/components/schemas/ResourceId' }
+        links: { $ref: '#/components/schemas/SelfLinks' }
+        attributes:
+          description: Attributes can be omitted through sparse fieldsets.
+          allOf:
+            - $ref: '#/components/schemas/AlertTransportGroupAttributes'
+        relationships:
+          type: object
+          properties:
+            transports:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+    AlertTransportGroupAttributes:
+      type: object
+      properties:
+        name: { type: string, maxLength: 30 }
+    AlertTransportGroupCreate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, attributes, relationships]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-transport-groups }
+            attributes:
+              allOf:
+                - $ref: '#/components/schemas/AlertTransportGroupAttributes'
+                - required: [name]
+            relationships:
+              type: object
+              required: [transports]
+              additionalProperties: false
+              properties:
+                transports: { $ref: '#/components/schemas/ToManyLinkage' }
+    AlertTransportGroupUpdate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-transport-groups }
+            id: { $ref: '#/components/schemas/ResourceId' }
+            attributes: { $ref: '#/components/schemas/AlertTransportGroupAttributes' }
+            relationships:
+              type: object
+              additionalProperties: false
+              properties:
+                transports: { $ref: '#/components/schemas/ToManyLinkage' }
+    AlertOperationDocument:
+      allOf:
+        - $ref: '#/components/schemas/SingleDocument'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/AlertOperation' }
+    AlertOperationCollection:
+      allOf:
+        - $ref: '#/components/schemas/CollectionDocument'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/AlertOperation' }
+    AlertOperation:
+      type: object
+      required: [type, id, links]
+      properties:
+        type: { type: string, const: alert-operations }
+        id: { $ref: '#/components/schemas/ResourceId' }
+        links: { $ref: '#/components/schemas/SelfLinks' }
+        attributes:
+          description: Attributes can be omitted through sparse fieldsets.
+          allOf:
+            - $ref: '#/components/schemas/AlertOperationAttributes'
+        relationships:
+          type: object
+          properties:
+            alertRules:
+              type: object
+              required: [links]
+              properties:
+                links: { $ref: '#/components/schemas/RelatedLinks' }
+    AlertOperationAttributes:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        defaultStepDuration: { type: [integer, 'null'], minimum: 0, description: Seconds an escalation step lasts when its segment does not set a duration. }
+        isMuted: { type: boolean, description: Whether notifications of this operation are suppressed. }
+        segments:
+          type: array
+          minItems: 1
+          description: The escalation steps and who is notified during them, in order. Segments are replaced as a whole.
+          items: { $ref: '#/components/schemas/AlertOperationSegment' }
+    AlertOperationSegment:
+      type: object
+      required: [escalationStepFrom, startIn, stepDuration]
+      additionalProperties: false
+      properties:
+        escalationStepFrom: { type: integer, minimum: 1, description: First escalation step of the segment. }
+        escalationStepTo: { type: [integer, 'null'], minimum: 1, description: 'Last escalation step of the segment, null for every later step.' }
+        startIn: { type: integer, minimum: 0, description: Seconds to wait before the first notification. }
+        stepDuration: { type: integer, minimum: 0, description: Seconds an escalation step lasts. }
+        transports: { type: array, items: { type: integer, minimum: 1 }, description: IDs of the alert transports to notify. }
+        transportGroups: { type: array, items: { type: integer, minimum: 1 }, description: IDs of the alert transport groups to notify. }
+    AlertOperationCreate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, attributes]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-operations }
+            attributes:
+              allOf:
+                - $ref: '#/components/schemas/AlertOperationAttributes'
+                - required: [name, segments]
+    AlertOperationUpdate:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [type, id]
+          additionalProperties: false
+          properties:
+            type: { type: string, const: alert-operations }
+            id: { $ref: '#/components/schemas/ResourceId' }
+            attributes: { $ref: '#/components/schemas/AlertOperationAttributes' }
     ErrorDocument:
       type: object
       required: [jsonapi, errors]

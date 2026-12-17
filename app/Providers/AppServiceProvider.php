@@ -156,17 +156,25 @@ class AppServiceProvider extends ServiceProvider
     private function bootRouteMacros(): void
     {
         /*
-         * A read-only v1 JSON:API resource: index, show and the related link of each of the
-         * resource's relationships, such as arp-entries/{arpEntry}/port named arp-entries.port.
-         * The RelationshipController serves the related links.
+         * A v1 JSON:API resource: index, show and the related link of each of the resource's
+         * relationships, such as arp-entries/{arpEntry}/port named arp-entries.port.
+         * The RelationshipController serves the related links. A writable resource also
+         * has store, update and destroy, its controller takes a WriteRequest for the first two.
          *
          * @param  class-string<\App\Http\Resources\Api\V1\JsonApiResource>  $resource
          */
-        Route::macro('jsonApiResource', function (string $name, string $controller, string $resource): void {
+        Route::macro('jsonApiResource', function (string $name, string $controller, string $resource, bool $writable = false): void {
             /** @var \Illuminate\Routing\Router $this */
             $parameter = Str::camel(Str::singular($name));
 
             $this->apiResource($name, $controller)->only(['index', 'show'])->parameters([$name => $parameter]);
+
+            // JSON:API creates with POST and updates with PATCH, there is no PUT
+            if ($writable) {
+                $this->post($name, [$controller, 'store'])->name("$name.store");
+                $this->patch("$name/{{$parameter}}", [$controller, 'update'])->name("$name.update");
+                $this->delete("$name/{{$parameter}}", [$controller, 'destroy'])->name("$name.destroy");
+            }
 
             foreach ($resource::relationships() as $relationship) {
                 $this->get("$name/{{$parameter}}/" . Str::kebab($relationship->name), RelationshipController::class)

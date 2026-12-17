@@ -2,17 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AlertOperationTransportMap;
 use App\Models\AlertTransport;
 use App\Models\AlertTransportGroup;
 use App\Models\Device;
-use App\Models\TransportGroupTransport;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use LibreNMS\Alert\AlertData;
 use LibreNMS\Alert\Transport;
@@ -112,13 +109,7 @@ class AlertTransportController extends Controller
     {
         $this->authorize('delete', $transport);
 
-        DB::transaction(function () use ($transport): void {
-            AlertOperationTransportMap::where('transport_or_group_id', $transport->transport_id)
-                ->where('target_type', 'single')
-                ->delete();
-            TransportGroupTransport::where('transport_id', $transport->transport_id)->delete();
-            $transport->delete();
-        });
+        DB::transaction(fn () => $transport->delete());
 
         return response()->json([
             'status' => 'ok',
@@ -135,24 +126,7 @@ class AlertTransportController extends Controller
             'config' => 'array',
         ]);
 
-        $template = Transport::getClass($validated['type'])::configTemplate();
-        // blank fields arrive as null, drop them so optional fields are not validated
-        $input = array_filter($validated['config'] ?? [], fn ($value): bool => $value !== null);
-        foreach ($template['config'] as $field) {
-            foreach ($field['visible_if'] ?? [] as $name => $value) {
-                if (($input[$name] ?? null) !== $value) {
-                    unset($input[$field['name']]);
-                }
-            }
-        }
-        Validator::make($input, $template['validation'] ?? [])->validate();
-
-        $config = [];
-        foreach ($template['config'] as $field) {
-            $config[$field['name']] = $field['type'] === 'checkbox'
-                ? (filter_var($input[$field['name']] ?? false, FILTER_VALIDATE_BOOL) ? 'on' : null) // transports check for 'on'
-                : ($input[$field['name']] ?? null);
-        }
+        $config = Transport::getClass($validated['type'])::validateConfig($validated['config'] ?? []);
 
         $transport->transport_name = strip_tags($validated['name']);
         $transport->transport_type = $validated['type'];

@@ -75,6 +75,70 @@ public function show(ResourceRequest $request, Device $device): DeviceResource
 }
 ```
 
+## Writing
+
+A writable resource is registered with `writable: true`, which adds `POST` on the
+collection, and `PATCH` and `DELETE` on the resource. JSON:API has no `PUT`:
+
+```php
+Route::jsonApiResource('alert-templates', V1\AlertTemplateController::class, AlertTemplateResource::class, writable: true);
+```
+
+Its controller takes a request that extends `App\Http\Requests\Api\V1\WriteRequest`.
+The request names the resource, the validation rules of each attribute that may be
+sent, by API name, and the relationships that may be sent:
+
+```php
+protected function attributeRules(): array
+{
+    return [
+        'name' => [...$this->required(), 'string', 'max:255'],
+        'title' => ['nullable', 'string', 'max:255'],
+    ];
+}
+
+protected function writableRelationships(): array
+{
+    return ['alertRules'];
+}
+```
+
+`required()` is required when creating, an update may leave the attribute out. Checks
+that need more than one attribute go in `validateResource()`. `WriteRequest` validates
+the document, authorizes with the policy's `create` or `update`, and answers with
+`saved()`:
+
+```php
+public function store(AlertTemplateWriteRequest $request): JsonResponse
+{
+    return $request->saved($this->save($request, new AlertTemplate), created: true);
+}
+```
+
+Deleting takes a `ResourceRequest`, which authorizes with the policy's `delete`:
+
+```php
+public function destroy(ResourceRequest $request, AlertTransport $alertTransport): Response
+{
+    return $request->destroy($alertTransport);
+}
+```
+
+- Deleting is a `204` without a body. A resource that can't be deleted, such as an
+  operation that is used by a rule, is a `409`, pass the reason as `conflict`. Clean up what refers to the resource in
+  the model's `deleting` event, so the web UI does the same.
+- An update only changes the attributes and relationships that are sent. A to-many
+  relationship is replaced as a whole, a to-one relationship is emptied with null data.
+- Creating is a `201` with a `Location` header, updating a `200`, both with the resource.
+- Invalid or unsupported members are a `422` with a pointer to the member, such as
+  `/data/attributes/name`. A `type` or `id` that does not match the endpoint is a `409`,
+  a related resource that does not exist a `404`, and a body that is not
+  `application/vnd.api+json` a `415`. Client-generated ids are not supported.
+- Values that can't be read back, such as passwords, are accepted and kept when an
+  update leaves them out.
+- Share the save logic with the web UI, in a model method or an action class, so both
+  validate and store the same way.
+
 Unsupported or invalid query parameters are a `400` that names the parameter.
 An endpoint specific query parameter needs a character other than a–z, such as
 `withCounts`, all lowercase names are reserved by JSON:API.

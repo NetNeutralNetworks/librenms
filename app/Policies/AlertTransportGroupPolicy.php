@@ -22,7 +22,7 @@ class AlertTransportGroupPolicy
             || $this->hasGlobalPermission($user, 'delete');
     }
 
-    public function view(User $user, AlertTransportGroup $group): bool
+    public function view(User $user, ?AlertTransportGroup $group = null): bool
     {
         return $this->hasGlobalPermission($user, 'view');
     }

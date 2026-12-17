@@ -2,11 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Alerts\CheckAlertTemplateSyntax;
 use App\Http\Interfaces\ToastInterface;
 use App\Models\AlertRule;
 use App\Models\AlertTemplate;
 use App\Models\AlertTemplateMap;
-use App\Models\Device;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -17,9 +17,7 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use LibreNMS\Alert\AlertData;
 use LibreNMS\Alert\LegacyTemplateConverter;
-use Throwable;
 
 class AlertTemplateController extends Controller
 {
@@ -91,10 +89,7 @@ class AlertTemplateController extends Controller
         $this->authorize('delete', $alertTemplate);
         abort_if($alertTemplate->name === self::DEFAULT_TEMPLATE, 422, __('The default template cannot be deleted'));
 
-        DB::transaction(function () use ($alertTemplate): void {
-            $alertTemplate->map()->delete();
-            $alertTemplate->delete();
-        });
+        DB::transaction(fn () => $alertTemplate->delete());
 
         return response()->json(['message' => __('Alert template :name deleted', ['name' => $alertTemplate->name])]);
     }
@@ -195,31 +190,14 @@ class AlertTemplateController extends Controller
      */
     private function assertRenders(array $validated): void
     {
-        $device = new Device(['hostname' => 'test']);
-        $device->device_id = 0;
-        $data = [
-            'id' => 0,
-            'rule' => 'test',
-            'name' => 'Test Rule',
-            'severity' => 'critical',
-            'extra' => '',
-            'disabled' => 0,
-            'query' => '',
-            'builder' => [],
-            'proc' => '',
-            'invert_map' => 0,
-            'notes' => '',
-            'alert' => new AlertData(AlertData::testData($device)),
-        ];
+        $errors = (new CheckAlertTemplateSyntax)->execute([
+            'template' => $validated['template'],
+            'title' => $validated['title'] ?? null,
+            'title_rec' => $validated['title_rec'] ?? null,
+        ]);
 
-        foreach (['template', 'title', 'title_rec'] as $field) {
-            try {
-                Blade::render($validated[$field] ?? '', $data);
-            } catch (Throwable $e) {
-                throw ValidationException::withMessages([
-                    $field => __('Template failed to be parsed, please check the syntax.') . ' ' . $e->getMessage(),
-                ]);
-            }
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
     }
 }

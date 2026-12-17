@@ -7,6 +7,12 @@ namespace LibreNMS\Tests\Feature\Api\V1;
 use App\Facades\LibrenmsConfig;
 use App\Http\Middleware\EnforceJsonApi;
 use App\Http\Middleware\FormatJsonApiError;
+use App\Models\AlertOperation;
+use App\Models\AlertRule;
+use App\Models\AlertTemplate;
+use App\Models\AlertTemplateMap;
+use App\Models\AlertTransport;
+use App\Models\AlertTransportGroup;
 use App\Models\Device;
 use App\Models\DeviceGroup;
 use App\Models\IsisAdjacency;
@@ -15,6 +21,7 @@ use App\Models\Port;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
@@ -94,6 +101,21 @@ final class ApiV1Test extends DBTestCase
         $unlocated = Device::factory()->create(['location_id' => null]);
         $group = DeviceGroup::factory()->create();
         $group->devices()->attach($port->device_id);
+        $transport = AlertTransport::factory()->api()->create();
+        AlertTransport::factory()->create();
+        $transportGroup = AlertTransportGroup::create(['transport_group_name' => 'On call']);
+        $transportGroup->transports()->attach($transport->transport_id);
+        $operation = AlertOperation::create(['name' => 'Escalate', 'default_operation_step_duration_seconds' => 300]);
+        $operation->replaceSegments([
+            ['escalation_step_from' => 1, 'escalation_step_to' => null, 'start_in_seconds' => 0, 'step_duration_seconds' => 300, 'transports' => [$transport->transport_id], 'transport_groups' => []],
+        ]);
+        $rule = AlertRule::factory()->create(['builder' => ['condition' => 'AND', 'rules' => []], 'alert_operation_id' => $operation->id]);
+        $bareRule = AlertRule::factory()->create();
+        $rule->devices()->attach($port->device_id);
+        $rule->groups()->attach($group->id);
+        $rule->locations()->attach($location->id);
+        $template = AlertTemplate::factory()->create();
+        AlertTemplateMap::create(['alert_rule_id' => $rule->id, 'alert_templates_id' => $template->id]);
         $token = User::factory()->admin()->create()->createToken('openapi')->plainTextToken;
         $headers = ['Authorization' => 'Bearer ' . $token];
 
@@ -114,6 +136,21 @@ final class ApiV1Test extends DBTestCase
             ['/device-groups/{deviceGroup}/devices', $this->getJson("/api/v1/device-groups/$group->id/devices", $headers)->assertOk()],
             ['/locations', $this->getJson('/api/v1/locations', $headers)->assertOk()],
             ['/locations/{location}/devices', $this->getJson("/api/v1/locations/$location->id/devices", $headers)->assertOk()],
+            ['/alert-rules', $this->getJson('/api/v1/alert-rules?include=alertTemplate,alertOperation', $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/devices', $this->getJson("/api/v1/alert-rules/$rule->id/devices", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/groups', $this->getJson("/api/v1/alert-rules/$rule->id/groups", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/locations', $this->getJson("/api/v1/alert-rules/$rule->id/locations", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/alert-template', $this->getJson("/api/v1/alert-rules/$rule->id/alert-template", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/alert-template', $this->getJson("/api/v1/alert-rules/$bareRule->id/alert-template", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/alert-operation', $this->getJson("/api/v1/alert-rules/$rule->id/alert-operation", $headers)->assertOk()],
+            ['/alert-rules/{alertRule}/alert-operation', $this->getJson("/api/v1/alert-rules/$bareRule->id/alert-operation", $headers)->assertOk()],
+            ['/alert-templates', $this->getJson('/api/v1/alert-templates', $headers)->assertOk()],
+            ['/alert-templates/{alertTemplate}/alert-rules', $this->getJson("/api/v1/alert-templates/$template->id/alert-rules", $headers)->assertOk()],
+            ['/alert-transports', $this->getJson('/api/v1/alert-transports', $headers)->assertOk()],
+            ['/alert-transport-groups', $this->getJson('/api/v1/alert-transport-groups', $headers)->assertOk()],
+            ['/alert-transport-groups/{alertTransportGroup}/transports', $this->getJson("/api/v1/alert-transport-groups/$transportGroup->transport_group_id/transports", $headers)->assertOk()],
+            ['/alert-operations', $this->getJson('/api/v1/alert-operations', $headers)->assertOk()],
+            ['/alert-operations/{alertOperation}/alert-rules', $this->getJson("/api/v1/alert-operations/$operation->id/alert-rules", $headers)->assertOk()],
         ];
 
         foreach ($responses as [$path, $response]) {
@@ -126,12 +163,18 @@ final class ApiV1Test extends DBTestCase
             ['IsisAdjacency', '/routing/isis-adjacencies/{isisAdjacency}', "/routing/isis-adjacencies/$adjacency->id"],
             ['DeviceGroup', '/device-groups/{deviceGroup}', "/device-groups/$group->id"],
             ['Location', '/locations/{location}', "/locations/$location->id"],
+            ['AlertRule', '/alert-rules/{alertRule}', "/alert-rules/$rule->id"],
+            ['AlertTemplate', '/alert-templates/{alertTemplate}', "/alert-templates/$template->id"],
+            ['AlertTransport', '/alert-transports/{alertTransport}', "/alert-transports/$transport->transport_id"],
+            ['AlertTransportGroup', '/alert-transport-groups/{alertTransportGroup}', "/alert-transport-groups/$transportGroup->transport_group_id"],
+            ['AlertOperation', '/alert-operations/{alertOperation}', "/alert-operations/$operation->id"],
         ];
         foreach ($resources as [$schema, $path, $uri]) {
             $response = $this->getJson('/api/v1' . $uri, $headers)->assertOk();
             $this->assertMatchesOpenApiResponse($specification, $path, $response);
             $this->assertEqualsCanonicalizing(
-                array_keys(get_object_vars($specification->components->schemas->{$schema}->properties->attributes->properties)),
+                // writable resources share their attributes with their request bodies
+                array_keys(get_object_vars(($specification->components->schemas->{$schema}->properties->attributes->properties ?? $specification->components->schemas->{$schema . 'Attributes'}->properties))),
                 array_keys($response->json('data.attributes')),
                 "Documented attributes for $schema"
             );
@@ -160,7 +203,7 @@ final class ApiV1Test extends DBTestCase
 
             $this->assertSame('api.v1.' . new $resource($parent)->toType($request) . ".$relationship->name", $route->getName(), "Route name of $description");
             $this->assertInstanceOf($relationship->resource::$model, $relation->getRelated(), "Related model of $description");
-            $this->assertSame($relationship->toMany, ! $relation instanceof BelongsTo && ! $relation instanceof HasOne, "Cardinality of $description");
+            $this->assertSame($relationship->toMany, ! $relation instanceof BelongsTo && ! $relation instanceof HasOne && ! $relation instanceof HasOneThrough, "Cardinality of $description");
         }
 
         $this->assertGreaterThan(0, $relationships);

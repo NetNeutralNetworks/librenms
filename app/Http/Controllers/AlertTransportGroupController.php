@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AlertOperationTransportMap;
 use App\Models\AlertTransport;
 use App\Models\AlertTransportGroup;
 use Illuminate\Http\JsonResponse;
@@ -48,13 +47,7 @@ class AlertTransportGroupController extends Controller
     {
         $this->authorize('delete', $alertTransportGroup);
 
-        DB::transaction(function () use ($alertTransportGroup): void {
-            $alertTransportGroup->transports()->detach();
-            AlertOperationTransportMap::where('transport_or_group_id', $alertTransportGroup->transport_group_id)
-                ->where('target_type', 'group')
-                ->delete();
-            $alertTransportGroup->delete();
-        });
+        DB::transaction(fn () => $alertTransportGroup->delete());
 
         return response()->json([
             'status' => 'ok',

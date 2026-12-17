@@ -37,7 +37,7 @@ class AlertOperationPolicy
     /**
      * Determine whether the user can view the model.
      */
-    public function view(User $user, AlertOperation $alertOperation): bool
+    public function view(User $user, ?AlertOperation $alertOperation = null): bool
     {
         if ($this->hasGlobalPermission($user, 'viewAll')) {
             return true;

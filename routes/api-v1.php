@@ -1,6 +1,11 @@
 <?php
 
 use App\Http\Controllers\Api\V1;
+use App\Http\Resources\Api\V1\AlertOperationResource;
+use App\Http\Resources\Api\V1\AlertRuleResource;
+use App\Http\Resources\Api\V1\AlertTemplateResource;
+use App\Http\Resources\Api\V1\AlertTransportGroupResource;
+use App\Http\Resources\Api\V1\AlertTransportResource;
 use App\Http\Resources\Api\V1\ArpEntryResource;
 use App\Http\Resources\Api\V1\DeviceGroupResource;
 use App\Http\Resources\Api\V1\DeviceResource;
@@ -36,6 +41,11 @@ Route::middleware(['auth:sanctum', 'can:api.access'])->group(function (): void {
     Route::jsonApiResource('ports', V1\PortController::class, PortResource::class);
     Route::jsonApiResource('fdb-entries', V1\FdbEntryController::class, FdbEntryResource::class);
     Route::jsonApiResource('arp-entries', V1\ArpEntryController::class, ArpEntryResource::class);
+    Route::jsonApiResource('alert-rules', V1\AlertRuleController::class, AlertRuleResource::class, writable: true);
+    Route::jsonApiResource('alert-templates', V1\AlertTemplateController::class, AlertTemplateResource::class, writable: true);
+    Route::jsonApiResource('alert-transports', V1\AlertTransportController::class, AlertTransportResource::class, writable: true);
+    Route::jsonApiResource('alert-transport-groups', V1\AlertTransportGroupController::class, AlertTransportGroupResource::class, writable: true);
+    Route::jsonApiResource('alert-operations', V1\AlertOperationController::class, AlertOperationResource::class, writable: true);
 
     Route::prefix('routing')->group(function (): void {
         Route::jsonApiResource('isis-adjacencies', V1\IsisAdjacencyController::class, IsisAdjacencyResource::class);

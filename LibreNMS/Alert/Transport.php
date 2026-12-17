@@ -5,6 +5,7 @@ namespace LibreNMS\Alert;
 use App\Facades\LibrenmsConfig;
 use App\Models\AlertTransport;
 use App\View\SimpleTemplate;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use LibreNMS\Enum\AlertState;
 use LibreNMS\Interfaces\Alert\Transport as TransportInterface;
@@ -124,6 +125,39 @@ abstract class Transport implements TransportInterface
         }
 
         return $output;
+    }
+
+    /**
+     * Validate settings for this transport and return them as they are stored.
+     *
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     *
+     * @throws \Illuminate\Validation\ValidationException
+     */
+    public static function validateConfig(array $input): array
+    {
+        $template = static::configTemplate();
+
+        // blank fields arrive as null, drop them so optional fields are not validated
+        $input = array_filter($input, fn ($value): bool => $value !== null);
+        foreach ($template['config'] as $field) {
+            foreach ($field['visible_if'] ?? [] as $name => $value) {
+                if (($input[$name] ?? null) !== $value) {
+                    unset($input[$field['name']]);
+                }
+            }
+        }
+        Validator::make($input, $template['validation'] ?? [])->validate();
+
+        $config = [];
+        foreach ($template['config'] as $field) {
+            $config[$field['name']] = $field['type'] === 'checkbox'
+                ? (filter_var($input[$field['name']] ?? false, FILTER_VALIDATE_BOOL) ? 'on' : null) // transports check for 'on'
+                : ($input[$field['name']] ?? null);
+        }
+
+        return $config;
     }
 
     /**

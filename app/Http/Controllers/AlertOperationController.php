@@ -7,6 +7,7 @@ use App\Models\AlertOperation;
 use Illuminate\Contracts\View\View;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use LibreNMS\Enum\AlertRuleOperationPhase;
 
@@ -111,7 +112,7 @@ class AlertOperationController extends Controller
             ], 422);
         }
 
-        $alertOperation->delete();
+        DB::transaction(fn () => $alertOperation->delete());
 
         return response()->json(['status' => 'ok', 'message' => __('Operation deleted')]);
     }

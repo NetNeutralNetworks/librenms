@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Traits\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LibreNMS\Enum\AlertRuleOperationPhase;
 
 /**
  * Named alert operation: contains one or more {@see AlertOperationSegment} rows
@@ -17,7 +20,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class AlertOperation extends BaseModel
 {
+    use Filterable;
+
     public $timestamps = false;
+
+    protected static function booted(): void
+    {
+        static::deleting(function (AlertOperation $operation): void {
+            $operation->deleteSegments();
+        });
+    }
 
     protected $fillable = [
         'name',
@@ -34,6 +46,54 @@ class AlertOperation extends BaseModel
             'default_operation_step_duration_seconds' => 'integer',
             'notifications_suppressed' => 'boolean',
         ];
+    }
+
+    /**
+     * The v1 API search filter: name.
+     */
+    public function filterSearch(Builder $query, mixed $value, array $config): void
+    {
+        $this->applyFilterSearch(['name'], $query, $value, $config);
+    }
+
+    /**
+     * Operations are not tied to devices, the alert rule view permission sees every operation, see applyAccessRule().
+     *
+     * @param  Builder<AlertOperation>  $query
+     * @return Builder<AlertOperation>
+     */
+    protected function scopeHasAccess(Builder $query, User $user): Builder
+    {
+        return $this->applyAccessRule($query, $user, fn (Builder $query): Builder => $query);
+    }
+
+    /**
+     * Replace the segments, in the given order.
+     *
+     * @param  list<array{escalation_step_from: int, escalation_step_to: ?int, start_in_seconds: int, step_duration_seconds: int, transports: list<int>, transport_groups: list<int>}>  $segments
+     */
+    public function replaceSegments(array $segments): void
+    {
+        $this->deleteSegments();
+
+        foreach ($segments as $position => $row) {
+            $segment = $this->segments()->create([
+                'position' => $position,
+                'operation_phase' => AlertRuleOperationPhase::PROBLEM,
+                'escalation_step_from' => $row['escalation_step_from'],
+                'escalation_step_to' => $row['escalation_step_to'],
+                'start_in_seconds' => $row['start_in_seconds'],
+                'step_duration_seconds' => $row['step_duration_seconds'],
+            ]);
+            $segment->transportSingles()->syncWithPivotValues($row['transports'], ['target_type' => 'single']);
+            $segment->transportGroups()->syncWithPivotValues($row['transport_groups'], ['target_type' => 'group']);
+        }
+    }
+
+    private function deleteSegments(): void
+    {
+        AlertOperationTransportMap::whereIn('segment_id', $this->segments()->pluck('id'))->delete();
+        $this->segments()->delete();
     }
 
     /**
