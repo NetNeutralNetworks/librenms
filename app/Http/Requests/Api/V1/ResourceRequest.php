@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\ValidationException;
@@ -107,6 +109,20 @@ class ResourceRequest extends FormRequest
         $this->validateIncludes($single);
 
         return $single;
+    }
+
+    /**
+     * Delete a resource, if the user may delete it. The model cleans up what refers to it.
+     *
+     * @param  string|null  $conflict  why the resource can't be deleted, answered as a 409
+     */
+    public function destroy(Model $model, ?string $conflict = null): Response
+    {
+        Gate::forUser($this->user())->authorize('delete', $model);
+        abort_if($conflict !== null, 409, (string) $conflict);
+        DB::transaction(fn () => $model->delete());
+
+        return response()->noContent();
     }
 
     /**

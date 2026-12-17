@@ -219,7 +219,8 @@ abstract class JsonApiResource extends BaseJsonApiResource
     public function with($request): array
     {
         return [
-            'links' => ['self' => $request->fullUrl()],
+            // a created resource is not at the URL it was posted to
+            'links' => ['self' => $request->isMethod('POST') ? $this->toLinks($request)['self'] : $request->fullUrl()],
             ...parent::with($request),
             'jsonapi' => ['version' => EnforceJsonApi::VERSION],
         ];
